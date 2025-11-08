@@ -146,7 +146,9 @@ func IndexRune(s string, r rune) int {
 		last := len(rs) - 1
 		i := last
 		fails := 0
-		for i < len(s) {
+		useFallback := false
+
+		for i < len(s) && !useFallback {
 			if s[i] != rs[last] {
 				o := IndexByte(s[i+1:], rs[last])
 				if o < 0 {
@@ -155,23 +157,30 @@ func IndexRune(s string, r rune) int {
 				i += o + 1
 			}
 			// Step backwards comparing bytes.
+			matched := true
 			for j := 1; j < len(rs); j++ {
 				if s[i-j] != rs[last-j] {
-					goto next
+					matched = false
+					break
 				}
 			}
-			return i - last
-		next:
+			if matched {
+				return i - last
+			}
+
 			fails++
 			i++
 			if (haveFastIndex && fails > bytealg.Cutover(i)) && i < len(s) ||
 				(!haveFastIndex && fails >= 4+i>>4 && i < len(s)) {
-				goto fallback
+				useFallback = true
 			}
 		}
-		return -1
 
-	fallback:
+		if !useFallback {
+			return -1
+		}
+
+		// fallback:
 		// see comment in ../bytes/bytes.go
 		if haveFastIndex {
 			if j := bytealg.IndexString(s[i-last:], string(r)); j >= 0 {
@@ -1187,11 +1196,13 @@ func ReplaceAll(s, old, new string) string {
 func EqualFold(s, t string) bool {
 	// ASCII fast path
 	i := 0
+	hasUnicode := false
 	for n := min(len(s), len(t)); i < n; i++ {
 		sr := s[i]
 		tr := t[i]
 		if sr|tr >= utf8.RuneSelf {
-			goto hasUnicode
+			hasUnicode = true
+			break
 		}
 
 		// Easy case.
@@ -1209,10 +1220,13 @@ func EqualFold(s, t string) bool {
 		}
 		return false
 	}
-	// Check if we've exhausted both strings.
-	return len(s) == len(t)
 
-hasUnicode:
+	if !hasUnicode {
+		// Check if we've exhausted both strings.
+		return len(s) == len(t)
+	}
+
+	// hasUnicode:
 	s = s[i:]
 	t = t[i:]
 	for _, sr := range s {

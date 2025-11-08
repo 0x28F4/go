@@ -175,25 +175,26 @@ func driverArgsConnLocked(ci driver.Conn, ds *driverStmt, args []any) ([]driver.
 			checker = cc.CheckNamedValue
 		}
 
-	nextCheck:
-		err = checker(nv)
-		switch err {
-		case nil:
-			n++
-			continue
-		case driver.ErrRemoveArgument:
-			nvargs = nvargs[:len(nvargs)-1]
-			continue
-		case driver.ErrSkip:
-			if nextCC {
-				nextCC = false
-				checker = cc.CheckNamedValue
-			} else {
-				checker = defaultCheckNamedValue
+		done := false
+		for !done {
+			err = checker(nv)
+			switch err {
+			case nil:
+				n++
+				done = true
+			case driver.ErrRemoveArgument:
+				nvargs = nvargs[:len(nvargs)-1]
+				done = true
+			case driver.ErrSkip:
+				if nextCC {
+					nextCC = false
+					checker = cc.CheckNamedValue
+				} else {
+					checker = defaultCheckNamedValue
+				}
+			default:
+				return nil, fmt.Errorf("sql: converting argument %s type: %w", describeNamedValue(nv), err)
 			}
-			goto nextCheck
-		default:
-			return nil, fmt.Errorf("sql: converting argument %s type: %w", describeNamedValue(nv), err)
 		}
 	}
 

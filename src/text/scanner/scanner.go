@@ -650,7 +650,7 @@ func (s *Scanner) Scan() rune {
 	s.tokPos = -1
 	s.Line = 0
 
-redo:
+
 	// skip white space
 	for s.Whitespace&(1<<uint(ch)) != 0 {
 		ch = s.next()
@@ -715,13 +715,34 @@ redo:
 		case '/':
 			ch = s.next()
 			if (ch == '/' || ch == '*') && s.Mode&ScanComments != 0 {
-				if s.Mode&SkipComments != 0 {
-					s.tokPos = -1 // don't collect token text
-					ch = s.scanComment(ch)
-					goto redo
-				}
 				ch = s.scanComment(ch)
-				tok = Comment
+				if s.Mode&SkipComments == 0 {
+					tok = Comment
+				} else {
+					// Skip comment and rescan
+					s.tokPos = -1
+					for s.Whitespace&(1<<uint(ch)) != 0 {
+						ch = s.next()
+					}
+					s.tokBuf.Reset()
+					s.tokPos = s.srcPos - s.lastCharLen
+					s.Offset = s.srcBufOffset + s.tokPos
+					if s.column > 0 {
+						s.Line = s.line
+						s.Column = s.column
+					} else {
+						s.Line = s.line - 1
+						s.Column = s.lastLineLen
+					}
+					// Re-scan next token inline
+					if ch == EOF {
+						tok = EOF
+					} else {
+						// For simplicity, we'll use a recursive approach
+						s.ch = ch
+						return s.Scan()
+					}
+				}
 			}
 		case '`':
 			if s.Mode&ScanRawStrings != 0 {

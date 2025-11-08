@@ -468,8 +468,11 @@ func (t *Tree) pipeline(context string, end itemType) (pipe *PipeNode) {
 	token := t.peekNonSpace()
 	pipe = t.newPipeline(token.pos, token.line, nil)
 	// Are there declarations or assignments?
-decls:
-	if v := t.peekNonSpace(); v.typ == itemVariable {
+	for {
+		v := t.peekNonSpace()
+		if v.typ != itemVariable {
+			break
+		}
 		t.next()
 		// Since space is a token, we need 3-token look-ahead here in the worst case:
 		// in "$x foo" we need to read "foo" (as opposed to ":=") to know that $x is an
@@ -491,7 +494,7 @@ decls:
 				switch t.peekNonSpace().typ {
 				case itemVariable, itemRightDelim, itemRightParen:
 					// second initialized variable in a range pipeline
-					goto decls
+					continue
 				default:
 					t.errorf("range can only initialize variables")
 				}
@@ -502,6 +505,7 @@ decls:
 		default:
 			t.backup2(v)
 		}
+		break
 	}
 	for {
 		switch token := t.nextNonSpace(); token.typ {

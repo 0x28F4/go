@@ -634,6 +634,32 @@ func (p *printer) printRawNode(n Node) {
 		}
 		p.print(n.Body)
 
+	case *RofStmt:
+		p.print(_Rof, blank)
+		if n.Init == nil && n.Post == nil {
+			if n.Cond != nil {
+				p.print(n.Cond, blank)
+			}
+		} else {
+			if n.Init != nil {
+				p.print(n.Init)
+				// TODO(gri) clean this up
+				if _, ok := n.Init.(*RangeClause); ok {
+					p.print(blank, n.Body)
+					break
+				}
+			}
+			p.print(_Semi, blank)
+			if n.Cond != nil {
+				p.print(n.Cond)
+			}
+			p.print(_Semi, blank)
+			if n.Post != nil {
+				p.print(n.Post, blank)
+			}
+		}
+		p.print(n.Body)
+
 	case *ImportDecl:
 		if n.Group == nil {
 			p.print(_Import, blank)

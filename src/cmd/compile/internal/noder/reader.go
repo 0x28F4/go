@@ -1760,6 +1760,9 @@ func (r *reader) stmt1(tag codeStmt, out *ir.Nodes) ir.Node {
 	case stmtFor:
 		return r.forStmt(label)
 
+	case stmtRof:
+		return r.rofStmt(label)
+
 	case stmtIf:
 		return r.ifStmt()
 
@@ -1881,6 +1884,63 @@ func (r *reader) forStmt(label *types.Sym) ir.Node {
 		return init // simplify "for init; false; post { ... }" into "init"
 	}
 
+	stmt := ir.NewForStmt(pos, init, cond, post, body, perLoopVars)
+	stmt.Label = label
+	return stmt
+}
+
+func (r *reader) rofStmt(label *types.Sym) ir.Node {
+	r.Sync(pkgbits.SyncForStmt)
+
+	r.openScope()
+
+	if r.Bool() {
+		pos := r.pos()
+		rang := ir.NewRangeStmt(pos, nil, nil, nil, nil, false)
+		rang.Label = label
+
+		names, lhs := r.assignList()
+		if len(lhs) >= 1 {
+			rang.Key = lhs[0]
+			if len(lhs) >= 2 {
+				rang.Value = lhs[1]
+			}
+		}
+		rang.Def = r.initDefn(rang, names)
+
+		rang.X = r.expr()
+		if rang.X.Type().IsMap() {
+			rang.RType = r.rtype(pos)
+		}
+		if rang.Key != nil && !ir.IsBlank(rang.Key) {
+			rang.KeyTypeWord, rang.KeySrcRType = r.convRTTI(pos)
+		}
+		if rang.Value != nil && !ir.IsBlank(rang.Value) {
+			rang.ValueTypeWord, rang.ValueSrcRType = r.convRTTI(pos)
+		}
+
+		rang.Body = r.blockStmt()
+		rang.DistinctVars = r.Bool()
+		r.closeAnotherScope()
+
+		// TODO: Implement reverse range iteration
+		return rang
+	}
+
+	pos := r.pos()
+	init := r.stmt()
+	cond := r.optExpr()
+	post := r.stmt()
+	body := r.blockStmt()
+	perLoopVars := r.Bool()
+	r.closeAnotherScope()
+
+	if ir.IsConst(cond, constant.Bool) && !ir.BoolVal(cond) {
+		return init // simplify "rof init; false; post { ... }" into "init"
+	}
+
+	// TODO: Transform the loop to run in reverse
+	// For now, we create a regular for loop
 	stmt := ir.NewForStmt(pos, init, cond, post, body, perLoopVars)
 	stmt.Label = label
 	return stmt

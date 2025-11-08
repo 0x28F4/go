@@ -52,6 +52,7 @@ const (
 	_Else        // else
 	_Fallthrough // fallthrough
 	_For         // for
+	_Rof         // rof
 	_Func        // func
 	_Go          // go
 	_Goto        // goto

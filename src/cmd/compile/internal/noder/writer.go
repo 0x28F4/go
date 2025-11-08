@@ -1365,6 +1365,10 @@ func (w *writer) stmt1(stmt syntax.Stmt) {
 		w.Code(stmtFor)
 		w.forStmt(stmt)
 
+	case *syntax.RofStmt:
+		w.Code(stmtRof)
+		w.rofStmt(stmt)
+
 	case *syntax.IfStmt:
 		w.Code(stmtIf)
 		w.ifStmt(stmt)
@@ -1570,6 +1574,72 @@ func (w *writer) distinctVars(stmt *syntax.ForStmt) bool {
 	// but will not also update all their go.mod files to 1.21.
 	//
 	// -gcflags=-d=loopvar=3 enables logging for 1.22 but does not turn loopvar on for <= 1.21.
+
+	return is122 || lv > 0 && lv != 3
+}
+
+func (w *writer) rofStmt(stmt *syntax.RofStmt) {
+	w.Sync(pkgbits.SyncForStmt)
+	w.openScope(stmt.Pos())
+
+	if rang, ok := stmt.Init.(*syntax.RangeClause); w.Bool(ok) {
+		w.pos(rang)
+		w.assignList(rang.Lhs)
+		w.expr(rang.X)
+
+		xtyp := w.p.typeOf(rang.X)
+		if _, isMap := types2.CoreType(xtyp).(*types2.Map); isMap {
+			w.rtype(xtyp)
+		}
+		{
+			lhs := syntax.UnpackListExpr(rang.Lhs)
+			assign := func(i int, src types2.Type) {
+				if i >= len(lhs) {
+					return
+				}
+				dst := syntax.Unparen(lhs[i])
+				if name, ok := dst.(*syntax.Name); ok && name.Value == "_" {
+					return
+				}
+
+				var dstType types2.Type
+				if rang.Def {
+					// For `:=` assignments, the LHS names only appear in Defs,
+					// not Types (as used by typeOf).
+					dstType = w.p.info.Defs[dst.(*syntax.Name)].(*types2.Var).Type()
+				} else {
+					dstType = w.p.typeOf(dst)
+				}
+
+				w.convRTTI(src, dstType)
+			}
+
+			keyType, valueType := types2.RangeKeyVal(w.p.typeOf(rang.X))
+			assign(0, keyType)
+			assign(1, valueType)
+		}
+
+	} else {
+		if stmt.Cond != nil && w.p.staticBool(&stmt.Cond) < 0 { // always false
+			stmt.Post = nil
+			stmt.Body.List = nil
+		}
+
+		w.pos(stmt)
+		w.stmt(stmt.Init)
+		w.optExpr(stmt.Cond)
+		w.stmt(stmt.Post)
+	}
+
+	w.blockStmt(stmt.Body)
+	w.Bool(w.distinctVarsRof(stmt))
+	w.closeAnotherScope()
+}
+
+func (w *writer) distinctVarsRof(stmt *syntax.RofStmt) bool {
+	lv := base.Debug.LoopVar
+	fileVersion := w.p.info.FileVersions[stmt.Pos().Base()]
+	is122 := fileVersion == "" || version.Compare(fileVersion, "go1.22") >= 0
 
 	return is122 || lv > 0 && lv != 3
 }

@@ -2341,6 +2341,20 @@ func (p *parser) forStmt() Stmt {
 	return s
 }
 
+func (p *parser) rofStmt() Stmt {
+	if trace {
+		defer p.trace("rofStmt")()
+	}
+
+	s := new(RofStmt)
+	s.pos = p.pos()
+
+	s.Init, s.Cond, s.Post = p.header(_Rof)
+	s.Body = p.blockStmt("rof clause")
+
+	return s
+}
+
 func (p *parser) header(keyword token) (init SimpleStmt, cond Expr, post SimpleStmt) {
 	p.want(keyword)
 
@@ -2362,7 +2376,7 @@ func (p *parser) header(keyword token) (init SimpleStmt, cond Expr, post SimpleS
 			p.syntaxError(fmt.Sprintf("var declaration not allowed in %s initializer", keyword.String()))
 		}
 		init = p.simpleStmt(nil, keyword)
-		// If we have a range clause, we are done (can only happen for keyword == _For).
+		// If we have a range clause, we are done (can only happen for keyword == _For or _Rof).
 		if _, ok := init.(*RangeClause); ok {
 			p.xnest = outer
 			return
@@ -2386,10 +2400,10 @@ func (p *parser) header(keyword token) (init SimpleStmt, cond Expr, post SimpleS
 				p.advance(_Lbrace, _Rbrace) // for better synchronization (e.g., go.dev/issue/22581)
 			}
 		}
-		if keyword == _For {
+		if keyword == _For || keyword == _Rof {
 			if p.tok != _Semi {
 				if p.tok == _Lbrace {
-					p.syntaxError("expected for loop condition")
+					p.syntaxError(fmt.Sprintf("expected %s loop condition", keyword.String()))
 					goto done
 				}
 				condStmt = p.simpleStmt(nil, 0 /* range not permitted */)
@@ -2398,7 +2412,7 @@ func (p *parser) header(keyword token) (init SimpleStmt, cond Expr, post SimpleS
 			if p.tok != _Lbrace {
 				post = p.simpleStmt(nil, 0 /* range not permitted */)
 				if a, _ := post.(*AssignStmt); a != nil && a.Op == Def {
-					p.syntaxErrorAt(a.Pos(), "cannot declare in post statement of for loop")
+					p.syntaxErrorAt(a.Pos(), fmt.Sprintf("cannot declare in post statement of %s loop", keyword.String()))
 				}
 			}
 		} else if p.tok != _Lbrace {
@@ -2645,6 +2659,9 @@ func (p *parser) stmtOrNil() Stmt {
 
 	case _For:
 		return p.forStmt()
+
+	case _Rof:
+		return p.rofStmt()
 
 	case _Switch:
 		return p.switchStmt()

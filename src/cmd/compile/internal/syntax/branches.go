@@ -119,9 +119,9 @@ func (ls *labelScope) enclosingTarget(b *block, name string) *LabeledStmt {
 // targets describes the target statements within which break
 // or continue statements are valid.
 type targets struct {
-	breaks    Stmt     // *ForStmt, *SwitchStmt, *SelectStmt, or nil
-	continues *ForStmt // or nil
-	caseIndex int      // case index of immediately enclosing switch statement, or < 0
+	breaks    Stmt // *ForStmt, *RofStmt, *SwitchStmt, *SelectStmt, or nil
+	continues Stmt // *ForStmt, *RofStmt, or nil
+	caseIndex int  // case index of immediately enclosing switch statement, or < 0
 }
 
 // blockBranches processes a block's body starting at start and returns the
@@ -308,6 +308,10 @@ func (ls *labelScope) blockBranches(parent *block, ctxt targets, lstmt *LabeledS
 			}
 
 		case *ForStmt:
+			inner := targets{s, s, -1}
+			innerBlock(inner, s.Body.Pos(), s.Body.List)
+
+		case *RofStmt:
 			inner := targets{s, s, -1}
 			innerBlock(inner, s.Body.Pos(), s.Body.List)
 
